@@ -6,7 +6,7 @@
 
 Put an Android phone next to your Mac and push the pointer past the screen edge: it carries on as
 Android's own pointer, and your Mac keyboard and clipboard come with it. Push against the far edge of the
-phone screen to come back. There is no screen mirroring and nothing to install on the phone.
+phone screen to come back. There is no screen mirroring and no app to install on the phone.
 
 EdgeLink is a fork of [DualGlide](https://github.com/faddies/dualglide) that never opens an unencrypted
 Wi-Fi port on the phone. Built and tested with a Samsung Galaxy S25 Edge (Android 17) and macOS.

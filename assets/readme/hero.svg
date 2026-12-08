@@ -25,6 +25,6 @@
 <path d="M888 214 C 950 206, 995 192, 1030 192 S 1080 196, 1094 206" fill="none" stroke="#FFB547" stroke-width="3" stroke-dasharray="1 10" stroke-linecap="round"/>
 <path transform="translate(868 196) scale(1.15)" d="M0 0 L0 22 L5.5 16.5 L9.5 25.5 L13 24 L9 15 L16 15 Z" fill="#F2F1EC" stroke="#0E1116" stroke-width="1.6" stroke-linejoin="round"/>
 <path transform="translate(1096 204) scale(0.95)" d="M0 0 L0 22 L5.5 16.5 L9.5 25.5 L13 24 L9 15 L16 15 Z" fill="#E7E9EE" stroke="#3A424E" stroke-width="1.6" stroke-linejoin="round"/>
-<text x="905" y="376" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="400" fill="#8A93A0" text-anchor="middle">USB or Wireless debugging (TLS) · no open port</text>
+<text x="1148" y="376" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" font-weight="400" fill="#8A93A0" text-anchor="end">USB or Wireless debugging (TLS) · no unencrypted port</text>
 </g>
 </svg>
