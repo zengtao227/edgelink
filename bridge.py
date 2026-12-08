@@ -1199,8 +1199,13 @@ def run_mac(link, args, log, serial):
         args.side, width, height, args.back, args.push, args.speed, args.align)
     print("Ready. The phone is on the %s of your Mac. Push the pointer past that screen edge to cross." % args.side)
     print("Come back by pushing the other way, or press Ctrl+Opt+Cmd+B. Ctrl+C quits.")
-    while running["on"]:
+    # Exit when the phone link drops (e.g. Auto Blocker cut debugging) so the menu-bar app reconnects;
+    # staying alive in a "dead" state looked running and never reconnected.
+    while running["on"] and not state["dead"] and link.alive:
         Q.CFRunLoopRunInMode(Q.kCFRunLoopDefaultMode, 0.5, False)
+    if not link.alive or state["dead"]:
+        log("phone connection lost; exiting so the menu-bar app can reconnect")
+        print("Phone connection lost; exiting so EdgeLink reconnects.")
     leave_remote()
     restore()
 
