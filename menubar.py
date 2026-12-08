@@ -25,9 +25,9 @@ DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, 
 SPANS = [("Whole edge", [0.0, 1.0]), ("Top half", [0.0, 0.5]), ("Middle", [0.25, 0.75]),
          ("Bottom half", [0.5, 1.0]), ("Bottom third", [0.67, 1.0])]
 
-# Owner's desk: the HP is Deskflow's screen on the right of the Mac. While the HP is connected the
-# phone is moved to the left; while it is off the phone sits on the right. "Connected" = an
-# ESTABLISHED client connection on the Deskflow server port.
+# For a desk where a Deskflow client computer sits on the right of the Mac: while that client is
+# connected the phone is moved to the left, while it is off the phone sits on the right.
+# "Connected" = an ESTABLISHED client connection on the Deskflow server port.
 DESKFLOW_PORT = 24800
 SIDE_CHECK_SECONDS = 5
 SIDE_SETTLE_SECONDS = 10   # deskflow-core restarts now and then; don't flip on a brief drop
@@ -213,7 +213,7 @@ class App(rumps.App):
 
         self.login_item = rumps.MenuItem("Start when I log in", callback=self.on_login)
         self.auto_item = rumps.MenuItem("Connect automatically when the app opens", callback=self.on_autostart)
-        self.follow_item = rumps.MenuItem("Phone side follows the HP (on: left, off: right)", callback=self.on_follow)
+        self.follow_item = rumps.MenuItem("Phone side follows Deskflow (client on: left, off: right)", callback=self.on_follow)
 
         self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu, span_menu] + self.opts_menu + \
             [scroll_menu, color_menu, None, self.auto_item, self.login_item, None,
@@ -250,7 +250,7 @@ class App(rumps.App):
                 rumps.notification("EdgeLink", "Settings applied", "Reconnecting to the phone...")
 
     def follow_deskflow(self):
-        """Move the phone edge to the left while the HP is connected to Deskflow, right otherwise."""
+        """Move the phone edge to the left while a Deskflow client is connected, right otherwise."""
         now = time.time()
         if not self.cfg.get("follow_deskflow", True) or now - self.side_checked_at < SIDE_CHECK_SECONDS:
             return
@@ -313,7 +313,7 @@ class App(rumps.App):
 
     def on_side(self, item):
         self.cfg["side"] = item._value
-        self.cfg["follow_deskflow"] = False   # a manual choice wins until "follows the HP" is ticked again
+        self.cfg["follow_deskflow"] = False   # a manual choice wins until "follows Deskflow" is ticked again
         self.apply_change()
 
     def on_follow(self, _):
