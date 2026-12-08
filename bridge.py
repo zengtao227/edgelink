@@ -361,11 +361,15 @@ def is_wireless(serial):
 
 
 def pick_device(args):
-    """Paired Wireless debugging (TLS) first, USB second. Never opens legacy `adb tcpip` port 5555:
-    it is unencrypted and stays open on every network until reboot. Android 17's Wireless debugging
-    switches itself off on networks the owner has not allowed, so the phone is only reachable at home."""
+    """USB first (smoothest: no Wi-Fi latency), then paired Wireless debugging (TLS). Never opens legacy
+    `adb tcpip` port 5555: it is unencrypted and stays open on every network until reboot. Android 17's
+    Wireless debugging switches itself off on networks the owner has not allowed, so the phone is only
+    reachable at home."""
     if args.serial:
         return args.serial
+    usb = [s for s, st in adb_devices() if st == "device" and not is_wireless(s)]
+    if usb:
+        return usb[0]
     wireless = [s for s, st in adb_devices() if st == "device" and is_wireless(s)]
     if not wireless:
         out = run(["adb", "mdns", "services"]).stdout
@@ -375,9 +379,6 @@ def pick_device(args):
         wireless = [s for s, st in adb_devices() if st == "device" and is_wireless(s)]
     if wireless:
         return wireless[0]
-    usb = [s for s, st in adb_devices() if st == "device" and not is_wireless(s)]
-    if usb:
-        return usb[0]
     sys.exit("No phone found. Turn on Wireless debugging on the phone (home Wi-Fi), or plug it in by USB.")
 
 
@@ -863,6 +864,16 @@ def run_mac(link, args, log, serial):
             pass
         return Q.CGDisplayBounds(Q.CGMainDisplayID())
 
+    def edge_fraction(x, y, b):
+        """Where along the crossing edge (0 = top/left end, 1 = bottom/right end) the point lies."""
+        if axis == "x":
+            return (y - b.origin.y) / b.size.height if b.size.height else 0.5
+        return (x - b.origin.x) / b.size.width if b.size.width else 0.5
+
+    def in_span(x, y):
+        f = edge_fraction(x, y, display_at(x, y))
+        return args.span_from <= f <= args.span_to
+
     def hide():
         try:
             err = Q.CGDisplayHideCursor(Q.CGMainDisplayID())
@@ -902,11 +913,9 @@ def run_mac(link, args, log, serial):
 
     def enter_remote(x, y):
         b = display_at(x, y)
-        if axis == "x":
-            frac = (y - b.origin.y) / b.size.height if b.size.height else 0.5
-        else:
-            frac = (x - b.origin.x) / b.size.width if b.size.width else 0.5
-        frac = clamp(frac, 0.0, 1.0)
+        frac = clamp(edge_fraction(x, y, b), 0.0, 1.0)
+        # Map the phone's part of the Mac edge onto the phone's full height (or width).
+        frac = clamp((frac - args.span_from) / (args.span_to - args.span_from), 0.0, 1.0)
         log("ENTER mac=(%.0f,%.0f) mac_display=(%.0f,%.0f %.0fx%.0f) fraction=%.3f align=%s "
             "phone_model_size=%.0fx%.0f", x, y, b.origin.x, b.origin.y, b.size.width, b.size.height,
             frac, args.align, width, height)
@@ -969,7 +978,7 @@ def run_mac(link, args, log, serial):
         except OSError:
             pass
         b = display_at(state["saved_x"], state["saved_y"])
-        frac = tr.sec_fraction()
+        frac = args.span_from + tr.sec_fraction() * (args.span_to - args.span_from)
         state["phone_sec"] = tr.ps
         log("LEAVE tracker main=%.0f/%.0f other=%.0f/%.0f push_out=%.0f fraction=%.3f",
             tr.pm, tr.max_main, tr.ps, tr.max_sec, tr.push_out, frac)
@@ -1084,7 +1093,7 @@ def run_mac(link, args, log, serial):
                     c = loc.x if axis == "x" else loc.y
                     dm = dx if axis == "x" else dy
                     at_edge = (c >= hi - 2) if t == 1 else (c <= lo + 2)
-                    if at_edge and dm * t > 0:
+                    if at_edge and dm * t > 0 and in_span(loc.x, loc.y):
                         state["push_in"] += dm * t
                         if state["push_in"] >= args.push:
                             enter_remote(loc.x, loc.y)
@@ -1224,6 +1233,10 @@ def main():
                    help="change the phone pointer colour (needs Android 15 or newer)")
     p.add_argument("--pointer-outline", choices=["black", "white"], default=None,
                    help="change the phone pointer outline colour")
+    p.add_argument("--span-from", type=float, default=0.0,
+                   help="where the phone starts along the Mac edge, 0..1 from the top (or left) end")
+    p.add_argument("--span-to", type=float, default=1.0,
+                   help="where the phone ends along the Mac edge, 0..1 (must be larger than --span-from)")
     p.add_argument("--no-align", action="store_true",
                    help="do not match the pointer height/position when crossing")
     p.add_argument("--debug", action="store_true", help="print movement numbers while on the phone")
@@ -1231,6 +1244,8 @@ def main():
     p.add_argument("--test", action="store_true", help="only move the phone pointer in a square, then exit")
     args = p.parse_args()
     args.align = not args.no_align
+    if not 0.0 <= args.span_from < args.span_to <= 1.0:
+        sys.exit("--span-from must be smaller than --span-to, both between 0 and 1")
 
     log = Log(echo=args.debug)
     log("EdgeLink started; args=%s", vars(args))

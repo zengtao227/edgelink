@@ -19,7 +19,11 @@ AGENT = os.path.expanduser("~/Library/LaunchAgents/com.zengtao.edgelink.plist")
 APP_PATH = os.environ.get("EDGELINK_APP", os.path.expanduser("~/Applications/EdgeLink.app"))
 
 DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
-            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True}
+            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True,
+            "span": [0.0, 1.0]}
+# Which part of the Mac edge the phone sits against (like arranging an iPad in Displays settings).
+SPANS = [("Whole edge", [0.0, 1.0]), ("Top half", [0.0, 0.5]), ("Middle", [0.25, 0.75]),
+         ("Bottom half", [0.5, 1.0]), ("Bottom third", [0.67, 1.0])]
 
 # Owner's desk: the HP is Deskflow's screen on the right of the Mac. While the HP is connected the
 # phone is moved to the left; while it is off the phone sits on the right. "Connected" = an
@@ -85,6 +89,8 @@ class Bridge:
         if not cfg["cmd_ctrl"]:
             a += ["--cmd-as", "meta"]
         a += ["--scroll-speed", str(cfg.get("scroll", 0.35))]
+        span_from, span_to = cfg.get("span", [0.0, 1.0])
+        a += ["--span-from", str(span_from), "--span-to", str(span_to)]
         if cfg["pointer_color"]:
             a += ["--pointer-color", cfg["pointer_color"]]
         return a
@@ -171,6 +177,14 @@ class App(rumps.App):
             self.side_items[val] = it
             side_menu.add(it)
 
+        self.span_items = []
+        span_menu = rumps.MenuItem("Phone position along the edge")
+        for label, val in SPANS:
+            it = rumps.MenuItem(label, callback=self.on_span)
+            it._value = val
+            self.span_items.append(it)
+            span_menu.add(it)
+
         self.opt_items = {}
         opts = [("keyboard", "Share the keyboard"), ("clipboard", "Share the clipboard (text)"),
                 ("drag", "Drag files to the phone edge"), ("cmd_ctrl", "Command key works as Ctrl on the phone")]
@@ -201,7 +215,7 @@ class App(rumps.App):
         self.auto_item = rumps.MenuItem("Connect automatically when the app opens", callback=self.on_autostart)
         self.follow_item = rumps.MenuItem("Phone side follows the HP (on: left, off: right)", callback=self.on_follow)
 
-        self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu] + self.opts_menu + \
+        self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu, span_menu] + self.opts_menu + \
             [scroll_menu, color_menu, None, self.auto_item, self.login_item, None,
              rumps.MenuItem("Open the logs folder", callback=self.on_logs),
              rumps.MenuItem("Show last messages", callback=self.on_messages),
@@ -216,6 +230,8 @@ class App(rumps.App):
             it.state = 1 if self.cfg["side"] == val else 0
         for key, it in self.opt_items.items():
             it.state = 1 if self.cfg[key] else 0
+        for it in self.span_items:
+            it.state = 1 if list(self.cfg.get("span", [0.0, 1.0])) == it._value else 0
         for val, it in self.color_items.items():
             it.state = 1 if self.cfg["pointer_color"] == val else 0
         for val, it in self.scroll_items.items():
@@ -308,6 +324,10 @@ class App(rumps.App):
 
     def on_option(self, item):
         self.cfg[item._key] = not self.cfg[item._key]
+        self.apply_change()
+
+    def on_span(self, item):
+        self.cfg["span"] = item._value
         self.apply_change()
 
     def on_color(self, item):
