@@ -113,17 +113,45 @@ echo "Installed: $APP"
 echo "EdgeLink: installed $(cat "$RUNTIME/installed-commit" 2>/dev/null)."
 if [ "$WAS_RUNNING" = 1 ] || [ "$NONINTERACTIVE" != 1 ]; then open "$APP"; fi
 [ "$NONINTERACTIVE" = 1 ] && exit 0
-cat <<MSG
+# Open the exact settings list so the user only has to flip the EdgeLink switch.
+open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+UI_LANG="$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p | tr -d ' ",')"
+case "$UI_LANG" in
+zh*) cat <<'MSG'
+
+完成。屏幕右上角的菜单栏里会出现一个鼠标图标。
+
+只需做一次：刚打开的"辅助功能"列表里，把 EdgeLink 的开关打开
+（如果列表里没有，点 + 号，选择 个人文件夹/应用程序/EdgeLink.app），
+然后点菜单栏的鼠标图标 → 启动。
+如果 macOS 询问是否允许 EdgeLink 控制"访达"（用于拖文件到手机），点"好"。
+
+提示：图标菜单里勾选"登录时自动启动"，以后就不用再管它了。菜单里还可以切换语言。
+MSG
+;;
+de*) cat <<'MSG'
+
+FERTIG. Oben rechts in der Menüleiste erscheint ein Maussymbol.
+
+Nur einmal nötig: In der eben geöffneten Liste „Bedienungshilfen“ EdgeLink einschalten
+(fehlt es, mit + hinzufügen und ~/Applications/EdgeLink.app wählen),
+dann Maussymbol > Starten.
+Fragt macOS, ob EdgeLink den Finder steuern darf (für Dateien zum Handy ziehen), „OK“ klicken.
+
+Tipp: Im Menü „Beim Anmelden starten“ anhaken, dann läuft es von selbst. Die Sprache lässt sich im Menü ändern.
+MSG
+;;
+*) cat <<'MSG'
 
 DONE. Look for the mouse icon at the top right of your screen (menu bar).
 
-ONE-TIME PERMISSIONS (macOS asks, or do it yourself):
-  System Settings > Privacy & Security >
-    - Accessibility      : turn ON  EdgeLink   (use the + button and pick ~/Applications/EdgeLink.app if it is not listed)
-    - Input Monitoring   : turn ON  EdgeLink
-  Then click the mouse icon > Stop, then Start.
-  If macOS asks to let EdgeLink control Finder (for file drag), click OK.
+One time only: in the Accessibility list that just opened, turn ON EdgeLink
+(if it is not listed, use + and pick ~/Applications/EdgeLink.app),
+then click the mouse icon > Start.
+If macOS asks to let EdgeLink control Finder (for dragging files to the phone), click OK.
 
-Tip: click the icon > "Start when I log in" and you never have to do anything again.
+Tip: tick "Start when I log in" in the icon's menu and it runs by itself. The language can be changed in the menu.
 MSG
+;;
+esac
 pause

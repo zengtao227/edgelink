@@ -27,6 +27,8 @@ S25 Edge (Android 17) und macOS.
   Repository installiert diese Kopie automatisch neu (`.githooks`, vom Installer aktiviert); das App-Bundle
   wird nur neu gebaut, wenn es sich wirklich ändert, damit die macOS-Berechtigung erhalten bleibt.
 - Zwischenablage-Abgleich (Text) ist standardmäßig an und lässt sich im Menü ausschalten.
+- **English, 简体中文, Deutsch:** Menü, Mitteilungen und Installer folgen der macOS-Sprache; im Menü
+  (Sprache) umstellbar.
 
 ## Voraussetzungen
 

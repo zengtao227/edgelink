@@ -26,6 +26,8 @@ macOS.
   enabled by the installer); the app bundle is rebuilt only when it really changes, so the macOS
   permission is kept.
 - Clipboard (text) sync is on by default and can be switched off in the menu.
+- **English, 简体中文, Deutsch:** menu, notifications and installer follow the macOS language; it can be
+  changed in the menu (Language).
 
 ## Requirements
 

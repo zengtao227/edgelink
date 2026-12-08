@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -20,10 +21,107 @@ APP_PATH = os.environ.get("EDGELINK_APP", os.path.expanduser("~/Applications/Edg
 
 DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
             "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True,
-            "span": [0.0, 1.0]}
+            "span": [0.0, 1.0], "language": "auto"}
 # Which part of the Mac edge the phone sits against (like arranging an iPad in Displays settings).
-SPANS = [("Whole edge", [0.0, 1.0]), ("Top half", [0.0, 0.5]), ("Middle", [0.25, 0.75]),
-         ("Bottom half", [0.5, 1.0]), ("Bottom third", [0.67, 1.0])]
+SPANS = [("span_whole", [0.0, 1.0]), ("span_top", [0.0, 0.5]), ("span_middle", [0.25, 0.75]),
+         ("span_bottom", [0.5, 1.0]), ("span_bottom3", [0.67, 1.0])]
+
+# User-visible text in English, Simplified Chinese and German. "auto" follows the macOS language.
+TEXT = {
+    "stopped": ("Stopped", "已停止", "Gestoppt"),
+    "connecting": ("Connecting to the phone...", "正在连接手机…", "Verbinde mit dem Handy …"),
+    "could_not_start": ("Could not start", "无法启动", "Start fehlgeschlagen"),
+    "connected": ("Connected, starting...", "已连接，正在启动…", "Verbunden, starte …"),
+    "ready": ("Ready: push the mouse past the edge", "就绪：把鼠标推过屏幕边缘", "Bereit: Maus über den Rand schieben"),
+    "on_phone": ("Mouse and keyboard are on the phone", "鼠标和键盘正在控制手机", "Maus und Tastatur sind auf dem Handy"),
+    "lost": ("Phone connection lost", "与手机的连接已断开", "Verbindung zum Handy unterbrochen"),
+    "not_running": ("Not running", "未运行", "Läuft nicht"),
+    "start": ("Start", "启动", "Starten"),
+    "stop": ("Stop", "停止", "Stoppen"),
+    "side_menu": ("Where is the phone?", "手机在 Mac 的哪一边？", "Wo liegt das Handy?"),
+    "side_right": ("Right of the Mac", "Mac 右边", "Rechts vom Mac"),
+    "side_left": ("Left of the Mac", "Mac 左边", "Links vom Mac"),
+    "side_top": ("Above the Mac", "Mac 上方", "Über dem Mac"),
+    "side_bottom": ("Below the Mac", "Mac 下方", "Unter dem Mac"),
+    "span_menu": ("Phone position along the edge", "手机在边缘的位置", "Position des Handys am Rand"),
+    "span_whole": ("Whole edge", "整条边", "Ganzer Rand"),
+    "span_top": ("Top half", "上半段", "Obere Hälfte"),
+    "span_middle": ("Middle", "中间", "Mitte"),
+    "span_bottom": ("Bottom half", "下半段", "Untere Hälfte"),
+    "span_bottom3": ("Bottom third", "最下面三分之一", "Unteres Drittel"),
+    "opt_keyboard": ("Share the keyboard", "共享键盘", "Tastatur teilen"),
+    "opt_clipboard": ("Share the clipboard (text)", "共享剪贴板（文字）", "Zwischenablage teilen (Text)"),
+    "opt_drag": ("Drag files to the phone edge to send them", "把文件拖到手机所在的边缘即可发送",
+                 "Dateien zum Handy-Rand ziehen, um sie zu senden"),
+    "opt_cmd_ctrl": ("Command key works as Ctrl on the phone", "Command 键在手机上当作 Ctrl",
+                     "Befehlstaste wirkt auf dem Handy als Ctrl"),
+    "color_menu": ("Phone pointer colour (Android 15+, not Samsung)", "手机指针颜色（Android 15+，三星无效）",
+                   "Farbe des Handyzeigers (Android 15+, nicht Samsung)"),
+    "color_keep": ("Leave as it is", "保持不变", "Unverändert lassen"),
+    "color_black": ("Black", "黑色", "Schwarz"),
+    "color_green": ("Green", "绿色", "Grün"),
+    "color_yellow": ("Yellow", "黄色", "Gelb"),
+    "color_pink": ("Pink", "粉色", "Pink"),
+    "color_blue": ("Blue", "蓝色", "Blau"),
+    "scroll_menu": ("Phone scroll speed", "手机滚动速度", "Scrollgeschwindigkeit am Handy"),
+    "scroll_very_slow": ("Very slow", "很慢", "Sehr langsam"),
+    "scroll_slow": ("Slow", "慢", "Langsam"),
+    "scroll_normal": ("Normal", "正常", "Normal"),
+    "scroll_fast": ("Fast", "快", "Schnell"),
+    "scroll_mac": ("Same as the Mac", "与 Mac 相同", "Wie am Mac"),
+    "login": ("Start when I log in", "登录时自动启动", "Beim Anmelden starten"),
+    "autoconnect": ("Connect automatically when the app opens", "打开程序时自动连接",
+                    "Beim Öffnen automatisch verbinden"),
+    "follow": ("Phone side follows Deskflow (client on: left, off: right)",
+               "手机方向跟随 Deskflow（另一台电脑开着：左边；关着：右边）",
+               "Handyseite folgt Deskflow (Client an: links, aus: rechts)"),
+    "lang_menu": ("Language", "语言", "Sprache"),
+    "lang_auto": ("Same as macOS", "跟随 macOS", "Wie macOS"),
+    "logs": ("Open the logs folder", "打开日志文件夹", "Protokollordner öffnen"),
+    "messages": ("Show last messages", "显示最近消息", "Letzte Meldungen anzeigen"),
+    "quit": ("Quit EdgeLink", "退出 EdgeLink", "EdgeLink beenden"),
+    "applied_title": ("Settings applied", "设置已应用", "Einstellungen übernommen"),
+    "applied_body": ("Reconnecting to the phone...", "正在重新连接手机…", "Verbinde neu mit dem Handy …"),
+    "update_title": ("EdgeLink needs an update", "EdgeLink 需要更新", "EdgeLink braucht ein Update"),
+    "update_body": ("scrcpy %s did not create the EdgeLink mouse on the phone. EdgeLink was written for "
+                    "scrcpy 5.0.1 and needs updating for this version.",
+                    "scrcpy %s 没能在手机上创建 EdgeLink 鼠标。EdgeLink 是按 scrcpy 5.0.1 编写的，需要针对这个版本更新。",
+                    "scrcpy %s hat die EdgeLink-Maus auf dem Handy nicht angelegt. EdgeLink wurde für scrcpy 5.0.1 "
+                    "geschrieben und muss für diese Version angepasst werden."),
+    "perm_title": ("EdgeLink needs permission", "EdgeLink 需要权限", "EdgeLink braucht eine Berechtigung"),
+    "perm_body": ("Turn on EdgeLink in the Accessibility list that just opened, then choose Start.",
+                  "请在刚打开的“辅助功能”列表里打开 EdgeLink，然后点“启动”。",
+                  "EdgeLink in der eben geöffneten Liste „Bedienungshilfen“ einschalten, dann „Starten“ wählen."),
+    "reach_title": ("Cannot reach the phone", "连接不上手机", "Handy nicht erreichbar"),
+    "reach_body": ("Check: phone unlocked, USB cable in, or Wireless debugging on (home Wi-Fi). I keep trying.",
+                   "请检查：手机已解锁，插着 USB 线，或在家里的 Wi-Fi 上打开了无线调试。我会继续重试。",
+                   "Prüfen: Handy entsperrt, USB-Kabel steckt oder Wireless Debugging ist an (Heim-WLAN). "
+                   "Ich versuche es weiter."),
+    "login_fail": ("Could not set start at login", "无法设置登录时启动", "Autostart konnte nicht eingerichtet werden"),
+    "last_messages": ("Last messages from the bridge", "连接程序的最近消息", "Letzte Meldungen der Verbindung"),
+    "nothing_yet": ("Nothing yet.", "暂无。", "Noch nichts."),
+}
+LANGS = [("lang_auto", "auto"), ("English", "en"), ("简体中文", "zh"), ("Deutsch", "de")]
+LANG = "en"
+
+
+def system_language():
+    try:
+        from Foundation import NSLocale
+        first = str(NSLocale.preferredLanguages()[0]).lower()
+    except Exception:  # noqa: BLE001
+        return "en"
+    if first.startswith("zh"):
+        return "zh"
+    if first.startswith("de"):
+        return "de"
+    return "en"
+
+
+def t(key):
+    if key not in TEXT:
+        return key   # language names are shown as is
+    return TEXT[key][{"en": 0, "zh": 1, "de": 2}[LANG]]
 
 # For a desk where a Deskflow client computer sits on the right of the Mac: while that client is
 # connected the phone is moved to the left, while it is off the phone sits on the right.
@@ -44,10 +142,11 @@ def deskflow_connected():
     if not any("(LISTEN)" in l for l in lines):
         return None
     return any("(ESTABLISHED)" in l for l in lines)
-SIDES = [("Right of the Mac", "right"), ("Left of the Mac", "left"), ("Above the Mac", "top"), ("Below the Mac", "bottom")]
-SCROLLS = [("Very slow", 0.15), ("Slow", 0.25), ("Normal", 0.35), ("Fast", 0.6), ("Same as the Mac", 1.0)]
-COLORS = [("Leave as it is", ""), ("Black", "black"), ("Green", "green"), ("Yellow", "yellow"),
-          ("Pink", "pink"), ("Blue", "blue")]
+SIDES = [("side_right", "right"), ("side_left", "left"), ("side_top", "top"), ("side_bottom", "bottom")]
+SCROLLS = [("scroll_very_slow", 0.15), ("scroll_slow", 0.25), ("scroll_normal", 0.35), ("scroll_fast", 0.6),
+           ("scroll_mac", 1.0)]
+COLORS = [("color_keep", ""), ("color_black", "black"), ("color_green", "green"), ("color_yellow", "yellow"),
+          ("color_pink", "pink"), ("color_blue", "blue")]
 
 
 def load_cfg():
@@ -73,7 +172,7 @@ class Bridge:
 
     def __init__(self):
         self.proc = None
-        self.status = "Stopped"
+        self.status = "stopped"
         self.detail = ""
         self.lines = []
         self.on_phone = False
@@ -106,13 +205,13 @@ class Bridge:
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + env.get("PATH", "")
         env["PYTHONUNBUFFERED"] = "1"
         with self.lock:
-            self.status, self.detail, self.lines, self.on_phone = "Connecting to the phone...", "", [], False
+            self.status, self.detail, self.lines, self.on_phone = "connecting", "", [], False
         try:
             self.proc = subprocess.Popen([sys.executable, BRIDGE] + self.args(cfg), cwd=HERE, env=env,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as e:
             with self.lock:
-                self.status, self.detail = "Could not start", str(e)
+                self.status, self.detail = "could_not_start", str(e)
             return
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
 
@@ -124,20 +223,20 @@ class Bridge:
             with self.lock:
                 self.lines = (self.lines + [line])[-12:]
                 if "Connected to phone" in line:
-                    self.status = "Connected, starting..."
+                    self.status = "connected"
                 elif line.startswith("Ready."):
-                    self.status = "Ready: push the mouse past the edge"
+                    self.status = "ready"
                 elif line.startswith("-> phone"):
-                    self.status, self.on_phone = "Mouse and keyboard are on the phone", True
+                    self.status, self.on_phone = "on_phone", True
                 elif line.startswith("<- Mac"):
-                    self.status, self.on_phone = "Ready: push the mouse past the edge", False
+                    self.status, self.on_phone = "ready", False
                 elif "connection lost" in line:
-                    self.status = "Phone connection lost"
+                    self.status = "lost"
         proc.wait()
         with self.lock:
-            if self.status != "Stopped":
+            if self.status != "stopped":
                 self.detail = self.lines[-1] if self.lines else ""
-                self.status = "Not running"
+                self.status = "not_running"
             self.on_phone = False
 
     def stop(self):
@@ -154,13 +253,17 @@ class Bridge:
                 except Exception:  # noqa: BLE001
                     pass
         with self.lock:
-            self.status, self.detail, self.on_phone = "Stopped", "", False
+            self.status, self.detail, self.on_phone = "stopped", "", False
 
 
 class App(rumps.App):
     def __init__(self):
         super().__init__("EdgeLink", title="🖱", quit_button=None)
         self.cfg = load_cfg()
+        global LANG
+        LANG = self.cfg.get("language", "auto")
+        if LANG not in ("en", "zh", "de"):
+            LANG = system_language()
         self.bridge = Bridge()
         self.user_stopped = not self.cfg.get("autostart_bridge", True)
         self.fail_count = 0
@@ -170,60 +273,67 @@ class App(rumps.App):
         self.side_wanted = None
         self.side_wanted_since = 0.0
 
-        self.status_item = rumps.MenuItem("Stopped")
-        self.toggle_item = rumps.MenuItem("Start", callback=self.on_toggle)
+        self.status_item = rumps.MenuItem(t("stopped"))
+        self.toggle_item = rumps.MenuItem(t("start"), callback=self.on_toggle)
 
         self.side_items = {}
-        side_menu = rumps.MenuItem("Where is the phone screen?")
+        side_menu = rumps.MenuItem(t("side_menu"))
         for label, val in SIDES:
-            it = rumps.MenuItem(label, callback=self.on_side)
+            it = rumps.MenuItem(t(label), callback=self.on_side)
             it._value = val
             self.side_items[val] = it
             side_menu.add(it)
 
         self.span_items = []
-        span_menu = rumps.MenuItem("Phone position along the edge")
+        span_menu = rumps.MenuItem(t("span_menu"))
         for label, val in SPANS:
-            it = rumps.MenuItem(label, callback=self.on_span)
+            it = rumps.MenuItem(t(label), callback=self.on_span)
             it._value = val
             self.span_items.append(it)
             span_menu.add(it)
 
         self.opt_items = {}
-        opts = [("keyboard", "Share the keyboard"), ("clipboard", "Share the clipboard (text)"),
-                ("drag", "Drag files to the phone edge"), ("cmd_ctrl", "Command key works as Ctrl on the phone")]
+        opts = ["keyboard", "clipboard", "drag", "cmd_ctrl"]
         self.opts_menu = []
-        for key, label in opts:
-            it = rumps.MenuItem(label, callback=self.on_option)
+        for key in opts:
+            it = rumps.MenuItem(t("opt_" + key), callback=self.on_option)
             it._key = key
             self.opt_items[key] = it
             self.opts_menu.append(it)
 
         self.color_items = {}
-        color_menu = rumps.MenuItem("Phone pointer colour")
+        color_menu = rumps.MenuItem(t("color_menu"))
         for label, val in COLORS:
-            it = rumps.MenuItem(label, callback=self.on_color)
+            it = rumps.MenuItem(t(label), callback=self.on_color)
             it._value = val
             self.color_items[val] = it
             color_menu.add(it)
 
         self.scroll_items = {}
-        scroll_menu = rumps.MenuItem("Phone scroll speed")
+        scroll_menu = rumps.MenuItem(t("scroll_menu"))
         for label, val in SCROLLS:
-            it = rumps.MenuItem(label, callback=self.on_scroll)
+            it = rumps.MenuItem(t(label), callback=self.on_scroll)
             it._value = val
             self.scroll_items[val] = it
             scroll_menu.add(it)
 
-        self.login_item = rumps.MenuItem("Start when I log in", callback=self.on_login)
-        self.auto_item = rumps.MenuItem("Connect automatically when the app opens", callback=self.on_autostart)
-        self.follow_item = rumps.MenuItem("Phone side follows Deskflow (client on: left, off: right)", callback=self.on_follow)
+        self.login_item = rumps.MenuItem(t("login"), callback=self.on_login)
+        self.auto_item = rumps.MenuItem(t("autoconnect"), callback=self.on_autostart)
+        self.follow_item = rumps.MenuItem(t("follow"), callback=self.on_follow)
+
+        self.lang_items = {}
+        lang_menu = rumps.MenuItem(t("lang_menu"))
+        for label, val in LANGS:
+            it = rumps.MenuItem(t(label), callback=self.on_language)
+            it._value = val
+            self.lang_items[val] = it
+            lang_menu.add(it)
 
         self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu, span_menu] + self.opts_menu + \
-            [scroll_menu, color_menu, None, self.auto_item, self.login_item, None,
-             rumps.MenuItem("Open the logs folder", callback=self.on_logs),
-             rumps.MenuItem("Show last messages", callback=self.on_messages),
-             None, rumps.MenuItem("Quit EdgeLink", callback=self.on_quit)]
+            [scroll_menu, color_menu, None, self.auto_item, self.login_item, lang_menu, None,
+             rumps.MenuItem(t("logs"), callback=self.on_logs),
+             rumps.MenuItem(t("messages"), callback=self.on_messages),
+             None, rumps.MenuItem(t("quit"), callback=self.on_quit)]
         self.refresh_checks()
         self.timer = rumps.Timer(self.tick, 1)
         self.timer.start()
@@ -243,6 +353,8 @@ class App(rumps.App):
         self.login_item.state = 1 if os.path.exists(AGENT) else 0
         self.auto_item.state = 1 if self.cfg.get("autostart_bridge", True) else 0
         self.follow_item.state = 1 if self.cfg.get("follow_deskflow", True) else 0
+        for val, it in self.lang_items.items():
+            it.state = 1 if self.cfg.get("language", "auto") == val else 0
 
     def apply_change(self, quiet=False):
         save_cfg(self.cfg)
@@ -251,7 +363,7 @@ class App(rumps.App):
             self.bridge.stop()
             self.bridge.start(self.cfg)
             if not quiet:
-                rumps.notification("EdgeLink", "Settings applied", "Reconnecting to the phone...")
+                rumps.notification("EdgeLink", t("applied_title"), t("applied_body"))
 
     def follow_deskflow(self):
         """Move the phone edge to the left while a Deskflow client is connected, right otherwise."""
@@ -283,30 +395,30 @@ class App(rumps.App):
         with b.lock:
             status, detail, on_phone = b.status, b.detail, b.on_phone
         self.title = "🖱●" if (running and on_phone) else ("🖱" if running else "🖱✕")
-        text = status if not detail or running else "%s (%s)" % (status, detail[:60])
+        text = t(status) if not detail or running else "%s (%s)" % (t(status), detail[:60])
         self.status_item.title = text
-        self.toggle_item.title = "Stop" if running else "Start"
+        self.toggle_item.title = t("stop") if running else t("start")
         if not running:
             with b.lock:
                 blocked = any("macOS blocked" in l or "is missing" in l or "was not found" in l for l in b.lines)
                 incompatible = next((l for l in b.lines if l.startswith("INCOMPATIBLE")), None)
             if incompatible and not self.user_stopped:
                 self.user_stopped = True
-                rumps.notification("EdgeLink needs an update", "", incompatible.split(":", 1)[-1].strip())
+                m = re.search(r"scrcpy (\S+)", incompatible)
+                rumps.notification(t("update_title"), "", t("update_body") % (m.group(1) if m else "?"))
             elif blocked and not self.user_stopped:
                 self.user_stopped = True
-                rumps.notification("EdgeLink needs permission", "",
-                                   "Turn on EdgeLink under Privacy & Security > Accessibility and Input Monitoring, "
-                                   "then choose Start. (Click the menu bar icon > Show last messages for details.)")
+                # Open the exact settings list, so the user only has to flip the switch.
+                subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
+                rumps.notification(t("perm_title"), "", t("perm_body"))
         if not running and not self.user_stopped and time.time() >= self.next_try:
             self.fail_count += 1
             if self.fail_count > 3 and not self.notified_fail:
                 self.notified_fail = True
-                rumps.notification("EdgeLink", "Cannot reach the phone",
-                                   "Check that the phone is on Wi-Fi, unlocked and DeX is on. I will keep trying.")
+                rumps.notification("EdgeLink", t("reach_title"), t("reach_body"))
             self.next_try = time.time() + (6 if self.fail_count <= 3 else 20)
             b.start(self.cfg)
-        if running and "Ready" in status:
+        if running and status == "ready":
             self.fail_count, self.notified_fail = 0, False
 
     # ---- menu callbacks
@@ -368,7 +480,7 @@ class App(rumps.App):
                 with open(AGENT, "w") as f:
                     f.write(plist)
             except OSError as e:
-                rumps.alert("Could not set start at login", str(e))
+                rumps.alert(t("login_fail"), str(e))
         self.refresh_checks()
 
     def on_logs(self, _):
@@ -377,8 +489,15 @@ class App(rumps.App):
 
     def on_messages(self, _):
         with self.bridge.lock:
-            text = "\n".join(self.bridge.lines[-12:]) or "Nothing yet."
-        rumps.alert("Last messages from the bridge", text)
+            text = "\n".join(self.bridge.lines[-12:]) or t("nothing_yet")
+        rumps.alert(t("last_messages"), text)
+
+    def on_language(self, item):
+        """Save the choice and restart the menu-bar app so every menu title is rebuilt in that language."""
+        self.cfg["language"] = item._value
+        save_cfg(self.cfg)
+        self.bridge.stop()
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
     def on_quit(self, _):
         self.user_stopped = True

@@ -14,6 +14,7 @@ EdgeLink 基于 [DualGlide](https://github.com/faddies/dualglide) 修改（MIT �
 - **断线后自动重连。**
 - **从内置硬盘上的副本运行**（`~/Library/Application Support/EdgeLink`），源代码文件夹可以放在外接硬盘上。在这个仓库里每次 git 提交、合并或切换分支后，都会自动重新安装这份副本（`.githooks`，由安装程序启用）；只有程序外壳真的变了才会重建，所以 macOS 权限不会丢失。
 - 剪贴板（文字）同步默认开启，可以在菜单里关闭。
+- **English、简体中文、Deutsch：** 菜单、通知和安装提示自动跟随 macOS 的语言，也可以在菜单的“语言”里切换。
 
 ## 需要的环境
 
