@@ -1,4 +1,4 @@
-# Extra options for DualGlide (lines starting with # are ignored).
+# Extra options for EdgeLink (lines starting with # are ignored).
 # Where the phone screen sits next to your Mac screen: right, left, bottom or top.
 --side right
 # Add --no-align on its own line to enter at the corner instead of matching the height.

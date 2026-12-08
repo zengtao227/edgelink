@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to start DualGlide (Mac mouse -> Android phone / Samsung DeX).
+# Double-click to start EdgeLink (Mac mouse -> Android phone / Samsung DeX).
 cd "$(dirname "$0")" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 

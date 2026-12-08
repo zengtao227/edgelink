@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DualGlide menu-bar app: starts/stops the bridge, shows its status and holds the settings."""
+"""EdgeLink menu-bar app: starts/stops the bridge, shows its status and holds the settings."""
 
 import json
 import os
@@ -14,9 +14,9 @@ import rumps
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRIDGE = os.path.join(HERE, "bridge.py")
 LOG_DIR = os.path.join(HERE, "logs")
-UI_CFG = os.path.expanduser("~/.dualglide-ui.json")
-AGENT = os.path.expanduser("~/Library/LaunchAgents/com.dualglide.plist")
-APP_PATH = os.environ.get("DUALGLIDE_APP", os.path.expanduser("~/Applications/DualGlide.app"))
+UI_CFG = os.path.expanduser("~/.edgelink-ui.json")
+AGENT = os.path.expanduser("~/Library/LaunchAgents/com.zengtao.edgelink.plist")
+APP_PATH = os.environ.get("EDGELINK_APP", os.path.expanduser("~/Applications/EdgeLink.app"))
 
 DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
             "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True}
@@ -149,7 +149,7 @@ class Bridge:
 
 class App(rumps.App):
     def __init__(self):
-        super().__init__("DualGlide", title="🖱", quit_button=None)
+        super().__init__("EdgeLink", title="🖱", quit_button=None)
         self.cfg = load_cfg()
         self.bridge = Bridge()
         self.user_stopped = not self.cfg.get("autostart_bridge", True)
@@ -205,7 +205,7 @@ class App(rumps.App):
             [scroll_menu, color_menu, None, self.auto_item, self.login_item, None,
              rumps.MenuItem("Open the logs folder", callback=self.on_logs),
              rumps.MenuItem("Show last messages", callback=self.on_messages),
-             None, rumps.MenuItem("Quit DualGlide", callback=self.on_quit)]
+             None, rumps.MenuItem("Quit EdgeLink", callback=self.on_quit)]
         self.refresh_checks()
         self.timer = rumps.Timer(self.tick, 1)
         self.timer.start()
@@ -231,7 +231,7 @@ class App(rumps.App):
             self.bridge.stop()
             self.bridge.start(self.cfg)
             if not quiet:
-                rumps.notification("DualGlide", "Settings applied", "Reconnecting to the phone...")
+                rumps.notification("EdgeLink", "Settings applied", "Reconnecting to the phone...")
 
     def follow_deskflow(self):
         """Move the phone edge to the left while the HP is connected to Deskflow, right otherwise."""
@@ -271,14 +271,14 @@ class App(rumps.App):
                 blocked = any("macOS blocked" in l or "is missing" in l or "was not found" in l for l in b.lines)
             if blocked and not self.user_stopped:
                 self.user_stopped = True
-                rumps.notification("DualGlide needs permission", "",
-                                   "Turn on DualGlide under Privacy & Security > Accessibility and Input Monitoring, "
+                rumps.notification("EdgeLink needs permission", "",
+                                   "Turn on EdgeLink under Privacy & Security > Accessibility and Input Monitoring, "
                                    "then choose Start. (Click the menu bar icon > Show last messages for details.)")
         if not running and not self.user_stopped and time.time() >= self.next_try:
             self.fail_count += 1
             if self.fail_count > 3 and not self.notified_fail:
                 self.notified_fail = True
-                rumps.notification("DualGlide", "Cannot reach the phone",
+                rumps.notification("EdgeLink", "Cannot reach the phone",
                                    "Check that the phone is on Wi-Fi, unlocked and DeX is on. I will keep trying.")
             self.next_try = time.time() + (6 if self.fail_count <= 3 else 20)
             b.start(self.cfg)
@@ -332,7 +332,7 @@ class App(rumps.App):
         else:
             plist = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-                     '<plist version="1.0"><dict><key>Label</key><string>com.dualglide</string>'
+                     '<plist version="1.0"><dict><key>Label</key><string>com.zengtao.edgelink</string>'
                      '<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string>'
                      '<string>%s</string></array><key>RunAtLoad</key><true/></dict></plist>\n' % APP_PATH)
             try:
@@ -361,7 +361,7 @@ class App(rumps.App):
 def single_instance():
     """Only one menu-bar app at a time (several copies fight over the phone and spam the logs)."""
     import fcntl
-    f = open(os.path.expanduser("~/.dualglide.lock"), "w")
+    f = open(os.path.expanduser("~/.edgelink.lock"), "w")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:

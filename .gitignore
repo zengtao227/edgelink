@@ -2,5 +2,5 @@ logs/
 __pycache__/
 *.pyc
 .DS_Store
-.dualglide*
+.edgelink*
 .venv/

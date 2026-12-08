@@ -1,0 +1,3 @@
+#!/bin/bash
+# Keep the installed EdgeLink copy in step with the code (see Install EdgeLink.command).
+EDGELINK_NONINTERACTIVE=1 "$(git rev-parse --show-toplevel)/Install EdgeLink.command" || echo "EdgeLink: automatic reinstall FAILED - run Install EdgeLink.command by hand." >&2

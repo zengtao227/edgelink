@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-DualGlide: use one Mac mouse and keyboard on an Android phone or Samsung DeX screen.
+EdgeLink: use one Mac mouse and keyboard on an Android phone or Samsung DeX screen.
 
 Push the Mac pointer past a screen edge and it carries on onto the phone as a real
 (virtual) USB mouse, so Android / Samsung DeX shows and moves its normal cursor. Your
@@ -209,13 +209,13 @@ class MouseLink:
             self.sock.sendall(data)
 
     def create(self):
-        self._send(msg_uhid_create(HID_ID, 0, 0, "DualGlide", MOUSE_DESC))
+        self._send(msg_uhid_create(HID_ID, 0, 0, "EdgeLink", MOUSE_DESC))
 
     def report(self, dx=0, dy=0, wheel=0, hwheel=0):
         self._send(msg_uhid_input(HID_ID, mouse_report(self.buttons, dx, dy, wheel, hwheel)))
 
     def create_keyboard(self):
-        self._send(msg_uhid_create(KBD_ID, 0, 0, "DualGlide Keyboard", KBD_DESC))
+        self._send(msg_uhid_create(KBD_ID, 0, 0, "EdgeLink Keyboard", KBD_DESC))
         self.kmods = 0
         self.kkeys = []
 
@@ -561,7 +561,7 @@ def pointer_style(serial, log, color=None, outline=None):
 
 # ------------------------------------------------------------ file transfer --
 
-PHONE_DROP = "/sdcard/Download/DualGlide"
+PHONE_DROP = "/sdcard/Download/EdgeLink"
 MAC_RECEIVE = os.path.expanduser("~/Downloads/FromPhone")
 
 
@@ -594,7 +594,7 @@ def send_files(serial, log, files, err=""):
                            capture_output=True, text=True)
         log("send %s -> %s", p, (r.stdout + r.stderr).strip().splitlines()[-1:] or r.returncode)
         ok += r.returncode == 0
-    notify("DualGlide", "Sent %d of %d to the phone: Downloads/DualGlide" % (ok, len(files)))
+    notify("EdgeLink", "Sent %d of %d to the phone: Downloads/EdgeLink" % (ok, len(files)))
 
 
 def send_to_phone(serial, log):
@@ -623,7 +623,7 @@ def get_from_phone(serial, log):
     names = [l for l in out.splitlines() if l and not l.endswith("/") and not l.startswith("ls:")]
     if not names:
         log("get: nothing found in the phone Downloads folder")
-        notify("DualGlide", "No files in the phone's Downloads folder")
+        notify("EdgeLink", "No files in the phone's Downloads folder")
         return
     os.makedirs(MAC_RECEIVE, exist_ok=True)
     r = subprocess.run(["adb", "-s", serial, "pull", "/sdcard/Download/" + names[0], MAC_RECEIVE + "/"],
@@ -631,7 +631,7 @@ def get_from_phone(serial, log):
     log("get %s -> %s", names[0], (r.stdout + r.stderr).strip().splitlines()[-1:])
     if r.returncode == 0:
         subprocess.run(["open", "-R", os.path.join(MAC_RECEIVE, names[0])])
-        notify("DualGlide", "Got %s from the phone" % names[0])
+        notify("EdgeLink", "Got %s from the phone" % names[0])
 
 
 def mac_clipboard_image():
@@ -679,7 +679,7 @@ def share_image_to_phone(serial, log, png):
     local = os.path.join(tempfile.gettempdir(), name)
     with open(local, "wb") as f:
         f.write(png)
-    folder = "/sdcard/Pictures/DualGlide"
+    folder = "/sdcard/Pictures/EdgeLink"
     adb_text(serial, "mkdir", "-p", folder)
     r = subprocess.run(["adb", "-s", serial, "push", local, folder + "/" + name], capture_output=True, text=True)
     log("image push: %s", (r.stdout + r.stderr).strip().splitlines()[-1:])
@@ -818,7 +818,7 @@ def run_mac(link, args, log, serial):
         import Quartz as Q
     except ImportError:
         sys.exit("Python package pyobjc-framework-Quartz is missing. "
-                 "Run via 'Start DualGlide (Terminal).command', or: pip3 install pyobjc-framework-Quartz")
+                 "Run via 'Start EdgeLink (Terminal).command', or: pip3 install pyobjc-framework-Quartz")
 
     try:
         Q.CGSetLocalEventsSuppressionInterval(0.0)   # no pause after each warp
@@ -1160,7 +1160,7 @@ def run_mac(link, args, log, serial):
                              Q.kCGEventTapOptionDefault, mask, callback, None)
     if tap is None:
         sys.exit("macOS blocked the mouse watcher.\n"
-                 "Open System Settings > Privacy & Security, and turn ON DualGlide (or Terminal, if you\n"
+                 "Open System Settings > Privacy & Security, and turn ON EdgeLink (or Terminal, if you\n"
                  "started it from there) under both 'Accessibility' and 'Input Monitoring'. Then start it again.")
     state["tap"] = tap
     src = Q.CFMachPortCreateRunLoopSource(None, tap, 0)
@@ -1228,7 +1228,7 @@ def main():
     args.align = not args.no_align
 
     log = Log(echo=args.debug)
-    log("DualGlide started; args=%s", vars(args))
+    log("EdgeLink started; args=%s", vars(args))
     need("adb")
     serial = pick_device(args)
     log("phone serial %s", serial)
