@@ -10,7 +10,7 @@ command -v adb    >/dev/null 2>&1 || fail "adb is missing. In Terminal run: brew
 command -v scrcpy >/dev/null 2>&1 || fail "scrcpy is missing. In Terminal run: brew install scrcpy"
 command -v python3 >/dev/null 2>&1 || fail "python3 is missing. Run: xcode-select --install"
 
-VENV="$HOME/.dualglide-venv"
+VENV="$(pwd)/.venv"
 if [ ! -x "$VENV/bin/python" ]; then
   echo "First run: one-time setup..."
   python3 -m venv "$VENV" || fail "could not create the Python environment."

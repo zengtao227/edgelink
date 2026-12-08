@@ -15,7 +15,6 @@ exactly, so the script uses the installed scrcpy version.
 import argparse
 import atexit
 import glob
-import json
 import os
 import random
 import re
@@ -30,7 +29,6 @@ import threading
 import time
 
 DEVICE_JAR = "/data/local/tmp/scrcpy-server.jar"
-CONFIG_PATH = os.path.expanduser("~/.dualglide.json")
 HID_ID = 1
 KBD_ID = 2
 
@@ -357,68 +355,30 @@ def adb_devices():
     return res
 
 
-def load_cfg():
-    try:
-        with open(CONFIG_PATH) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def save_cfg(cfg):
-    try:
-        with open(CONFIG_PATH, "w") as f:
-            json.dump(cfg, f)
-    except OSError:
-        pass
-
-
-def phone_wifi_ip(serial):
-    out = run(["adb", "-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"]).stdout
-    m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/", out)
-    return m.group(1) if m else None
+def is_wireless(serial):
+    # Paired (TLS) Wireless debugging shows up either as an mDNS name or as ip:port after `adb connect`.
+    return "_adb-tls-connect" in serial or ":" in serial
 
 
 def pick_device(args):
+    """Paired Wireless debugging (TLS) first, USB second. Never opens legacy `adb tcpip` port 5555:
+    it is unencrypted and stays open on every network until reboot. Android 17's Wireless debugging
+    switches itself off on networks the owner has not allowed, so the phone is only reachable at home."""
     if args.serial:
         return args.serial
-    cfg = load_cfg()
-    devs = adb_devices()
-    wifi_ok = [s for s, st in devs if ":" in s and st == "device"]
-    if wifi_ok:
-        return wifi_ok[0]
-    ip = args.phone_ip or cfg.get("ip")
-    if ip:
-        target = ip if ":" in ip else ip + ":5555"
-        run(["adb", "connect", target])
-        if any(s == target and st == "device" for s, st in adb_devices()):
-            return target
-    usb = [s for s, st in adb_devices() if ":" not in s and st == "device"]
+    wireless = [s for s, st in adb_devices() if st == "device" and is_wireless(s)]
+    if not wireless:
+        out = run(["adb", "mdns", "services"]).stdout
+        for line in out.splitlines():
+            if "_adb-tls-connect" in line and line.split():
+                run(["adb", "connect", line.split()[-1]], timeout=10)
+        wireless = [s for s, st in adb_devices() if st == "device" and is_wireless(s)]
+    if wireless:
+        return wireless[0]
+    usb = [s for s, st in adb_devices() if st == "device" and not is_wireless(s)]
     if usb:
-        s = usb[0]
-        ip = phone_wifi_ip(s)
-        if not ip:
-            sys.exit("Phone is connected by USB but its Wi-Fi address was not found. "
-                     "Turn Wi-Fi on, or run: python3 bridge.py --phone-ip <ip>")
-        print("Switching the phone to Wi-Fi debugging (%s)..." % ip)
-        run(["adb", "-s", s, "tcpip", "5555"])
-        time.sleep(2.5)
-        run(["adb", "connect", ip + ":5555"])
-        cfg["ip"] = ip
-        save_cfg(cfg)
-        print("Connected over Wi-Fi. You can unplug the USB cable now.")
-        return ip + ":5555"
-    ip = input("Phone Wi-Fi IP address (Settings > About phone > Status): ").strip()
-    if not ip:
-        sys.exit("No phone found.")
-    target = ip if ":" in ip else ip + ":5555"
-    run(["adb", "connect", target])
-    if not any(s == target and st == "device" for s, st in adb_devices()):
-        sys.exit("Could not connect to %s. Plug the phone in by USB once and run this "
-                 "again so it can switch to Wi-Fi debugging." % target)
-    cfg["ip"] = ip.split(":")[0]
-    save_cfg(cfg)
-    return target
+        return usb[0]
+    sys.exit("No phone found. Turn on Wireless debugging on the phone (home Wi-Fi), or plug it in by USB.")
 
 
 class Server:
@@ -551,7 +511,13 @@ def phone_info(serial, log):
     log("phone displays (id -> real size): %s", displays)
     external = [(w * h, w, h) for i, (w, h) in displays.items() if i != 0 and w > 0 and h > 0]
     if not external:
-        log("no external display size found (is DeX on the monitor?)")
+        # Phone screen only (no DeX): without this the tracker assumes a 1000x562 landscape area,
+        # so the return edge and entry height are wrong on a portrait phone.
+        if displays.get(0, (0, 0))[0] > 0:
+            w, h = displays[0]
+            log("no external display; using the phone's own screen %dx%d", w, h)
+            return w, h
+        log("no display size found")
         return None
     _, w, h = max(external)
     log("using external/DeX display size %dx%d", w, h)
@@ -1257,7 +1223,6 @@ def main():
                    help="do not match the pointer height/position when crossing")
     p.add_argument("--debug", action="store_true", help="print movement numbers while on the phone")
     p.add_argument("--serial", help="adb serial to use")
-    p.add_argument("--phone-ip", help="phone Wi-Fi IP, if not detected")
     p.add_argument("--test", action="store_true", help="only move the phone pointer in a square, then exit")
     args = p.parse_args()
     args.align = not args.no_align

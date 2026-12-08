@@ -18,8 +18,24 @@ UI_CFG = os.path.expanduser("~/.dualglide-ui.json")
 AGENT = os.path.expanduser("~/Library/LaunchAgents/com.dualglide.plist")
 APP_PATH = os.environ.get("DUALGLIDE_APP", os.path.expanduser("~/Applications/DualGlide.app"))
 
-DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
-            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35}
+DEFAULTS = {"side": "right", "keyboard": True, "clipboard": False, "drag": True, "cmd_ctrl": True,
+            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True}
+
+# Owner's desk: the HP is Deskflow's screen on the right of the Mac. While the HP is connected the
+# phone is moved to the left; while it is off the phone sits on the right. "Connected" = an
+# ESTABLISHED client connection on the Deskflow server port.
+DESKFLOW_PORT = 24800
+SIDE_CHECK_SECONDS = 5
+SIDE_SETTLE_SECONDS = 10   # deskflow-core restarts now and then; don't flip on a brief drop
+
+
+def deskflow_connected():
+    try:
+        r = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP:%d" % DESKFLOW_PORT, "-sTCP:ESTABLISHED", "-Fc"],
+                           capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return "deskflow" in r.stdout
 SIDES = [("Right of the Mac", "right"), ("Left of the Mac", "left"), ("Above the Mac", "top"), ("Below the Mac", "bottom")]
 SCROLLS = [("Very slow", 0.15), ("Slow", 0.25), ("Normal", 0.35), ("Fast", 0.6), ("Same as the Mac", 1.0)]
 COLORS = [("Leave as it is", ""), ("Black", "black"), ("Green", "green"), ("Yellow", "yellow"),
@@ -140,6 +156,9 @@ class App(rumps.App):
         self.fail_count = 0
         self.next_try = 0.0
         self.notified_fail = False
+        self.side_checked_at = 0.0
+        self.side_wanted = None
+        self.side_wanted_since = 0.0
 
         self.status_item = rumps.MenuItem("Stopped")
         self.toggle_item = rumps.MenuItem("Start", callback=self.on_toggle)
@@ -180,8 +199,9 @@ class App(rumps.App):
 
         self.login_item = rumps.MenuItem("Start when I log in", callback=self.on_login)
         self.auto_item = rumps.MenuItem("Connect automatically when the app opens", callback=self.on_autostart)
+        self.follow_item = rumps.MenuItem("Phone side follows the HP (on: left, off: right)", callback=self.on_follow)
 
-        self.menu = [self.status_item, None, self.toggle_item, None, side_menu] + self.opts_menu + \
+        self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu] + self.opts_menu + \
             [scroll_menu, color_menu, None, self.auto_item, self.login_item, None,
              rumps.MenuItem("Open the logs folder", callback=self.on_logs),
              rumps.MenuItem("Show last messages", callback=self.on_messages),
@@ -202,17 +222,42 @@ class App(rumps.App):
             it.state = 1 if abs(self.cfg.get("scroll", 0.35) - val) < 0.001 else 0
         self.login_item.state = 1 if os.path.exists(AGENT) else 0
         self.auto_item.state = 1 if self.cfg.get("autostart_bridge", True) else 0
+        self.follow_item.state = 1 if self.cfg.get("follow_deskflow", True) else 0
 
-    def apply_change(self):
+    def apply_change(self, quiet=False):
         save_cfg(self.cfg)
         self.refresh_checks()
         if self.bridge.running():
             self.bridge.stop()
             self.bridge.start(self.cfg)
-            rumps.notification("DualGlide", "Settings applied", "Reconnecting to the phone...")
+            if not quiet:
+                rumps.notification("DualGlide", "Settings applied", "Reconnecting to the phone...")
+
+    def follow_deskflow(self):
+        """Move the phone edge to the left while the HP is connected to Deskflow, right otherwise."""
+        now = time.time()
+        if not self.cfg.get("follow_deskflow", True) or now - self.side_checked_at < SIDE_CHECK_SECONDS:
+            return
+        self.side_checked_at = now
+        connected = deskflow_connected()
+        if connected is None:
+            return
+        wanted = "left" if connected else "right"
+        if wanted != self.side_wanted:
+            self.side_wanted, self.side_wanted_since = wanted, now
+            return
+        if wanted == self.cfg["side"] or now - self.side_wanted_since < SIDE_SETTLE_SECONDS:
+            return
+        with self.bridge.lock:
+            on_phone = self.bridge.on_phone
+        if on_phone:
+            return
+        self.cfg["side"] = wanted
+        self.apply_change(quiet=True)
 
     # ---- timer: keep status and auto-reconnect
     def tick(self, _):
+        self.follow_deskflow()
         b = self.bridge
         running = b.running()
         with b.lock:
@@ -252,7 +297,14 @@ class App(rumps.App):
 
     def on_side(self, item):
         self.cfg["side"] = item._value
+        self.cfg["follow_deskflow"] = False   # a manual choice wins until "follows the HP" is ticked again
         self.apply_change()
+
+    def on_follow(self, _):
+        self.cfg["follow_deskflow"] = not self.cfg.get("follow_deskflow", True)
+        self.side_wanted = None
+        save_cfg(self.cfg)
+        self.refresh_checks()
 
     def on_option(self, item):
         self.cfg[item._key] = not self.cfg[item._key]
