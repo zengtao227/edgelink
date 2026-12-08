@@ -526,6 +526,21 @@ def phone_info(serial, log):
     return w, h
 
 
+def check_compatible(serial, log):
+    """The UHID message numbers above follow scrcpy 5.0.1. After a scrcpy upgrade (Homebrew), confirm the
+    phone really registered the virtual mouse; if not, stop with a clear message instead of failing silently."""
+    version = run([need("scrcpy"), "--version"]).stdout.split()[1:2] or ["?"]
+    for _ in range(6):
+        if "EdgeLink" in adb_text(serial, "dumpsys", "input", timeout=25):
+            log("compatibility check passed (scrcpy %s)", version[0])
+            return
+        time.sleep(0.5)
+    log("virtual mouse not registered on the phone with scrcpy %s", version[0])
+    print("INCOMPATIBLE: scrcpy %s did not create the EdgeLink mouse on the phone. EdgeLink was built for "
+          "scrcpy 5.0.1; update EdgeLink's protocol numbers for this scrcpy version." % version[0])
+    sys.exit(3)
+
+
 def accel_state(serial):
     out = adb_text(serial, "dumpsys", "input", timeout=25)
     m = re.search(r"Mouse pointer acceleration enabled:\s*(\w+)", out)
@@ -1266,6 +1281,7 @@ def main():
         link.create_keyboard()
         log("keyboard device created (Command acts as %s)", args.cmd_as)
     time.sleep(0.5)
+    check_compatible(serial, log)
     pointer_style(serial, log, args.pointer_color, args.pointer_outline)
     size = phone_info(serial, log)
     old_accel, flat = set_flat_pointer(serial, log)

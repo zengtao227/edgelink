@@ -18,8 +18,6 @@ macOS.
   area), so the return edge and entry height are right on a portrait phone.
 - **Phone position along the edge.** Menu option to put the phone against part of the Mac edge (top half,
   middle, bottom half, ...), like arranging an iPad in Displays settings.
-- **Follows Deskflow.** Optional: if a Deskflow client computer is on the right of the Mac, the phone side
-  switches to the left while that client is connected and back to the right when it is off.
 - **Reconnects by itself** when the phone link drops.
 - **Runs from an internal copy** (`~/Library/Application Support/EdgeLink`), so the source folder can live on
   an external disk. Every git commit / merge / checkout in this repo reinstalls that copy (`.githooks`,
@@ -29,8 +27,9 @@ macOS.
 
 ## Requirements
 
-- macOS with Homebrew, `brew install scrcpy` (EdgeLink uses scrcpy's server; the control-message numbers
-  in `bridge.py` match **scrcpy 5.0.1** — consider `brew pin scrcpy`), adb (platform-tools) 37 or newer.
+- macOS with Homebrew, `brew install scrcpy` (EdgeLink starts scrcpy's server on the phone; written for
+  scrcpy 5.0.1. After a scrcpy upgrade EdgeLink checks at start that the phone accepted its virtual mouse
+  and tells you if it needs an update), adb (platform-tools) 37 or newer.
 - On the phone: Developer options with USB debugging and/or Wireless debugging (pair once:
   `adb pair <ip:port> <code>`).
 - **Samsung:** Auto Blocker blocks both USB and wireless debugging. Turn it off *and* turn off its

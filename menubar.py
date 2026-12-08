@@ -34,12 +34,16 @@ SIDE_SETTLE_SECONDS = 10   # deskflow-core restarts now and then; don't flip on 
 
 
 def deskflow_connected():
+    """True/False when a Deskflow server runs on this Mac; None when there is none (feature stays idle)."""
     try:
-        r = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP:%d" % DESKFLOW_PORT, "-sTCP:ESTABLISHED", "-Fc"],
+        r = subprocess.run(["/usr/sbin/lsof", "-nP", "-iTCP:%d" % DESKFLOW_PORT],
                            capture_output=True, text=True, timeout=3)
     except (OSError, subprocess.SubprocessError):
         return None
-    return "deskflow" in r.stdout
+    lines = [l for l in r.stdout.splitlines() if l.lower().startswith("deskflow")]
+    if not any("(LISTEN)" in l for l in lines):
+        return None
+    return any("(ESTABLISHED)" in l for l in lines)
 SIDES = [("Right of the Mac", "right"), ("Left of the Mac", "left"), ("Above the Mac", "top"), ("Below the Mac", "bottom")]
 SCROLLS = [("Very slow", 0.15), ("Slow", 0.25), ("Normal", 0.35), ("Fast", 0.6), ("Same as the Mac", 1.0)]
 COLORS = [("Leave as it is", ""), ("Black", "black"), ("Green", "green"), ("Yellow", "yellow"),
@@ -285,7 +289,11 @@ class App(rumps.App):
         if not running:
             with b.lock:
                 blocked = any("macOS blocked" in l or "is missing" in l or "was not found" in l for l in b.lines)
-            if blocked and not self.user_stopped:
+                incompatible = next((l for l in b.lines if l.startswith("INCOMPATIBLE")), None)
+            if incompatible and not self.user_stopped:
+                self.user_stopped = True
+                rumps.notification("EdgeLink needs an update", "", incompatible.split(":", 1)[-1].strip())
+            elif blocked and not self.user_stopped:
                 self.user_stopped = True
                 rumps.notification("EdgeLink needs permission", "",
                                    "Turn on EdgeLink under Privacy & Security > Accessibility and Input Monitoring, "
