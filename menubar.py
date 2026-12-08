@@ -493,11 +493,14 @@ class App(rumps.App):
         rumps.alert(t("last_messages"), text)
 
     def on_language(self, item):
-        """Save the choice and restart the menu-bar app so every menu title is rebuilt in that language."""
+        """Save the choice and relaunch the app (like a normal start) so every menu title is rebuilt.
+        An in-place os.execv kept the process but lost the menu-bar icon."""
         self.cfg["language"] = item._value
         save_cfg(self.cfg)
+        self.user_stopped = True
         self.bridge.stop()
-        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+        subprocess.Popen(["/bin/sh", "-c", 'sleep 1; open "$0"', APP_PATH], start_new_session=True)
+        rumps.quit_application()
 
     def on_quit(self, _):
         self.user_stopped = True
@@ -509,11 +512,13 @@ def single_instance():
     """Only one menu-bar app at a time (several copies fight over the phone and spam the logs)."""
     import fcntl
     f = open(os.path.expanduser("~/.edgelink.lock"), "w")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        sys.exit(0)
-    return f
+    for _ in range(10):   # a relaunch (language change) may start while the old copy is still exiting
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            time.sleep(0.5)
+    sys.exit(0)
 
 
 if __name__ == "__main__":
