@@ -1,5 +1,7 @@
 # EdgeLink
 
+**English** | [简体中文](README.zh-CN.md) | [Deutsch](README.de.md)
+
 Use your Mac's mouse and keyboard on an Android phone that sits next to the Mac: push the pointer past a
 screen edge and it continues on the phone as Android's own pointer, push back to return. No screen
 mirroring, no app to install on the phone.
