@@ -18,7 +18,7 @@ UI_CFG = os.path.expanduser("~/.dualglide-ui.json")
 AGENT = os.path.expanduser("~/Library/LaunchAgents/com.dualglide.plist")
 APP_PATH = os.environ.get("DUALGLIDE_APP", os.path.expanduser("~/Applications/DualGlide.app"))
 
-DEFAULTS = {"side": "right", "keyboard": True, "clipboard": False, "drag": True, "cmd_ctrl": True,
+DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
             "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True}
 
 # Owner's desk: the HP is Deskflow's screen on the right of the Mac. While the HP is connected the

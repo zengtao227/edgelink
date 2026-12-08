@@ -10,7 +10,12 @@ command -v adb    >/dev/null 2>&1 || fail "adb is missing. In Terminal run: brew
 command -v scrcpy >/dev/null 2>&1 || fail "scrcpy is missing. In Terminal run: brew install scrcpy"
 command -v python3 >/dev/null 2>&1 || fail "python3 is missing. Run: xcode-select --install"
 
-VENV="$HERE/.venv"
+# Runtime copy on the internal disk, so the app works without the external SSD that holds this repo.
+# Re-run this installer after changing the code here; the copy is not updated otherwise.
+RUNTIME="$HOME/Library/Application Support/DualGlide"
+mkdir -p "$RUNTIME" || fail "could not create $RUNTIME"
+cp "$HERE/bridge.py" "$HERE/menubar.py" "$RUNTIME/" || fail "could not copy the program files."
+VENV="$RUNTIME/venv"
 if [ ! -x "$VENV/bin/python" ]; then
   python3 -m venv "$VENV" || fail "could not create the Python environment."
 fi
@@ -18,7 +23,7 @@ echo "Installing the Python parts (one time)..."
 "$VENV/bin/pip" install --quiet --upgrade pyobjc-framework-Quartz pyobjc-framework-Cocoa rumps || fail "could not install the Python packages (needs internet)."
 
 APP="$HOME/Applications/DualGlide.app"
-pkill -f "$HERE/menubar.py" 2>/dev/null
+pkill -f "$RUNTIME/menubar.py" 2>/dev/null
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -41,8 +46,8 @@ cat > "$APP/Contents/Resources/run.sh" <<RUN
 #!/bin/bash
 export PATH="/opt/homebrew/bin:/usr/local/bin:\$PATH"
 export DUALGLIDE_APP="$APP"
-cd "$HERE" || exit 1
-exec "$VENV/bin/python" "$HERE/menubar.py"
+cd "$RUNTIME" || exit 1
+exec "$VENV/bin/python" "$RUNTIME/menubar.py"
 RUN
 chmod +x "$APP/Contents/Resources/run.sh"
 
