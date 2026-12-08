@@ -782,14 +782,19 @@ class Tracker:
 
 
 def run_test(link):
-    print("Test: the phone pointer should draw a square, then click once.")
-    time.sleep(1)
-    for dx, dy in ((200, 0), (0, 200), (-200, 0), (0, -200)):
-        for _ in range(20):
-            link.move(dx // 20, dy // 20)
-            time.sleep(0.02)
-    link.set_button(0, True)
-    link.set_button(0, False)
+    # Slow and large so a person watching the phone can see it; no click, so nothing gets opened.
+    print("Test: the phone pointer moves to the middle and slowly draws 3 big squares (about 12 s).")
+    for _ in range(40):                      # top-left corner first, so the start point is known
+        link.move(-127, -127)
+    for _ in range(25):                      # then roughly to the middle of the screen
+        link.move(16, 40)
+        time.sleep(0.01)
+    time.sleep(0.5)
+    for _ in range(3):
+        for dx, dy in ((400, 0), (0, 400), (-400, 0), (0, -400)):
+            for _ in range(50):
+                link.move(dx // 50, dy // 50)
+                time.sleep(0.02)
     print("Done.")
 
 
