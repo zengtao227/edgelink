@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<title id="title">EdgeLink 的工作方式</title>
+<desc id="desc">Mac 菜单栏程序通过 adb 连接手机上的 scrcpy 服务端；鼠标和键盘以虚拟 USB 设备的形式传给手机，剪贴板文字和文件可以双向传。</desc>
+<rect width="1200" height="300" rx="24" fill="#0E1116"/>
+<rect x="48" y="48" width="320" height="204" rx="16" fill="#161B22" stroke="#3A424E" stroke-width="2"/>
+<text x="76" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600" fill="#FFB547" text-anchor="start" letter-spacing="1.5">MAC 上</text>
+<text x="76" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="25" font-weight="700" fill="#F2F1EC" text-anchor="start">EdgeLink 菜单栏程序</text>
+<text x="76" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="21" font-weight="400" fill="#C9CED6" text-anchor="start">监视指针是否</text>
+<text x="76" y="214" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="21" font-weight="400" fill="#C9CED6" text-anchor="start">到达屏幕边缘</text>
+<rect x="832" y="48" width="320" height="204" rx="16" fill="#161B22" stroke="#3A424E" stroke-width="2"/>
+<text x="860" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="600" fill="#FFB547" text-anchor="start" letter-spacing="1.5">手机上</text>
+<text x="860" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="25" font-weight="700" fill="#F2F1EC" text-anchor="start">scrcpy 服务端</text>
+<text x="860" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="21" font-weight="400" fill="#C9CED6" text-anchor="start">关闭画面和声音，</text>
+<text x="860" y="214" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="21" font-weight="400" fill="#C9CED6" text-anchor="start">由安卓显示自己的指针</text>
+<text x="600" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="20" font-weight="400" fill="#C9CED6" text-anchor="middle">通过 adb：USB，</text>
+<text x="600" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="20" font-weight="400" fill="#C9CED6" text-anchor="middle">或无线调试（TLS 加密）</text>
+<line x1="384" y1="168" x2="812" y2="168" stroke="#F2F1EC" stroke-width="2"/>
+<path d="M812 168 l-12 -7 v14 Z" fill="#F2F1EC"/>
+<text x="600" y="158" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="20" font-weight="400" fill="#F2F1EC" text-anchor="middle">鼠标和键盘（虚拟 USB 设备）</text>
+<line x1="388" y1="216" x2="816" y2="216" stroke="#8A93A0" stroke-width="2" stroke-dasharray="6 6"/>
+<path d="M388 216 l12 -7 v14 Z" fill="#8A93A0"/>
+<text x="600" y="206" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', sans-serif" font-size="20" font-weight="400" fill="#8A93A0" text-anchor="middle">剪贴板文字 · 文件</text>
+</svg>
