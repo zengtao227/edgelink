@@ -426,7 +426,10 @@ class App(rumps.App):
             return
         with self.bridge.lock:
             on_phone = self.bridge.on_phone
-        if on_phone:
+        # Moving back can wait until the pointer is on the Mac; moving away cannot: while on the phone
+        # the hidden cursor is pinned on the shared edge, where Deskflow would grab it. Restarting the
+        # bridge brings the pointer back to the Mac first.
+        if on_phone and moving_back:
             return
         self.side_now = wanted
         self.apply_change(quiet=True)

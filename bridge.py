@@ -934,15 +934,10 @@ def run_mac(link, args, log, serial):
         log("ENTER mac=(%.0f,%.0f) mac_display=(%.0f,%.0f %.0fx%.0f) fraction=%.3f align=%s "
             "phone_model_size=%.0fx%.0f", x, y, b.origin.x, b.origin.y, b.size.width, b.size.height,
             frac, args.align, width, height)
-        # While on the phone the hidden Mac cursor is parked in the middle of this screen, never on the
-        # edge: parked on the edge, Deskflow (whose tap runs before ours) switches to its client computer
-        # and injects huge jumps, and the pointer can no longer come back.
-        pin_x, pin_y = b.origin.x + b.size.width / 2.0, b.origin.y + b.size.height / 2.0
-        state.update(remote=True, fx=0.0, fy=0.0, saved_x=x, saved_y=y, pin_x=pin_x, pin_y=pin_y, push_in=0.0)
+        state.update(remote=True, fx=0.0, fy=0.0, saved_x=x, saved_y=y, push_in=0.0)
         tr.reset(frac * tr.max_sec if args.align else 0.0)
         Q.CGAssociateMouseAndMouseCursorPosition(False)
         hide()
-        Q.CGWarpMouseCursorPosition((pin_x, pin_y))
         target = tr.ps
         known = state.get("phone_sec")
         state["entries"] = state.get("entries", 0) + 1
@@ -1153,11 +1148,11 @@ def run_mac(link, args, log, serial):
                     return None
                 if mx or my:
                     link.move(mx, my)
-                # Keep the hidden Mac cursor parked mid-screen (see enter_remote); the deltas above still arrive.
+                # Keep the Mac cursor pinned where it entered; the deltas above still arrive.
                 now = time.time()
-                if now - state.get("warp_t", 0.0) > 0.03:   # re-park it ~30 times a second
+                if now - state.get("warp_t", 0.0) > 0.03:   # the cursor is hidden; re-pin it ~30 times a second
                     state["warp_t"] = now
-                    Q.CGWarpMouseCursorPosition((state["pin_x"], state["pin_y"]))
+                    Q.CGWarpMouseCursorPosition((state["saved_x"], state["saved_y"]))
             elif etype in buttons_map:
                 bit, down = buttons_map[etype]
                 t0 = time.time()
