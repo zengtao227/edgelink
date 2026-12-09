@@ -5,6 +5,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -20,7 +21,7 @@ AGENT = os.path.expanduser("~/Library/LaunchAgents/com.zengtao.edgelink.plist")
 APP_PATH = os.environ.get("EDGELINK_APP", os.path.expanduser("~/Applications/EdgeLink.app"))
 
 DEFAULTS = {"side": "right", "keyboard": True, "clipboard": True, "drag": True, "cmd_ctrl": True,
-            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35, "follow_deskflow": True,
+            "pointer_color": "", "autostart_bridge": True, "scroll": 0.35,
             "span": [0.0, 1.0], "language": "auto"}
 # Which part of the Mac edge the phone sits against (like arranging an iPad in Displays settings).
 SPANS = [("span_whole", [0.0, 1.0]), ("span_top", [0.0, 0.5]), ("span_middle", [0.25, 0.75]),
@@ -32,7 +33,8 @@ TEXT = {
     "connecting": ("Connecting to the phone...", "正在连接手机…", "Verbinde mit dem Handy …"),
     "could_not_start": ("Could not start", "无法启动", "Start fehlgeschlagen"),
     "connected": ("Connected, starting...", "已连接，正在启动…", "Verbunden, starte …"),
-    "ready": ("Ready: push the mouse past the edge", "就绪：把鼠标推过屏幕边缘", "Bereit: Maus über den Rand schieben"),
+    "ready": ("Ready: push the mouse past the edge (%s)", "就绪：把鼠标推过屏幕边缘（%s）",
+              "Bereit: Maus über den Rand schieben (%s)"),
     "on_phone": ("Mouse and keyboard are on the phone", "鼠标和键盘正在控制手机", "Maus und Tastatur sind auf dem Handy"),
     "lost": ("Phone connection lost", "与手机的连接已断开", "Verbindung zum Handy unterbrochen"),
     "not_running": ("Not running", "未运行", "Läuft nicht"),
@@ -72,9 +74,12 @@ TEXT = {
     "login": ("Start when I log in", "登录时自动启动", "Beim Anmelden starten"),
     "autoconnect": ("Connect automatically when the app opens", "打开程序时自动连接",
                     "Beim Öffnen automatisch verbinden"),
-    "follow": ("Phone side follows Deskflow (client on: left, off: right)",
-               "手机方向跟随 Deskflow（另一台电脑开着：左边；关着：右边）",
-               "Handyseite folgt Deskflow (Client an: links, aus: rechts)"),
+    "side_now": ("Phone is now: %s", "手机现在在：%s", "Handy jetzt: %s"),
+    "side_moved": ("Your chosen edge is in use by the computer connected through Deskflow. "
+                   "The phone goes back when that computer disconnects.",
+                   "你选的那条边正被 Deskflow 连着的另一台电脑占用；那台电脑断开后，手机会自动回去。",
+                   "Der gewählte Rand gehört gerade dem über Deskflow verbundenen Computer. "
+                   "Das Handy kehrt zurück, sobald er getrennt ist."),
     "lang_menu": ("Language", "语言", "Sprache"),
     "lang_auto": ("Same as macOS", "跟随 macOS", "Wie macOS"),
     "logs": ("Open the logs folder", "打开日志文件夹", "Protokollordner öffnen"),
@@ -123,12 +128,40 @@ def t(key):
         return key   # language names are shown as is
     return TEXT[key][{"en": 0, "zh": 1, "de": 2}[LANG]]
 
-# For a desk where a Deskflow client computer sits on the right of the Mac: while that client is
-# connected the phone is moved to the left, while it is off the phone sits on the right.
-# "Connected" = an ESTABLISHED client connection on the Deskflow server port.
+# EdgeLink and Deskflow must never use the same Mac edge: both switch on it, and the pointer gets stuck
+# between them (2026-12-09). While a Deskflow client is connected, the phone moves off any edge that
+# Deskflow's layout gives to a client; when the client disconnects it goes back to the edge chosen in
+# the menu. "Connected" = an ESTABLISHED client connection on the Deskflow server port.
 DESKFLOW_PORT = 24800
+DESKFLOW_CONF = os.path.expanduser("~/Library/Deskflow/deskflow-server.conf")
 SIDE_CHECK_SECONDS = 5
-SIDE_SETTLE_SECONDS = 10   # deskflow-core restarts now and then; don't flip on a brief drop
+SIDE_SETTLE_SECONDS = 10   # deskflow-core restarts now and then; don't move back on a brief drop
+OPPOSITE = {"right": "left", "left": "right", "top": "bottom", "bottom": "top"}
+
+
+def deskflow_edges():
+    """Edges of this Mac that the Deskflow layout gives to another computer, e.g. {"right"}."""
+    try:
+        with open(DESKFLOW_CONF) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return {"right"}   # layout unknown: keep the old assumption (client on the right)
+    me = socket.gethostname().split(".")[0].lower()
+    names = {"left": "left", "right": "right", "up": "top", "down": "bottom"}
+    edges, in_links, mine = set(), False, False
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith("section:"):
+            in_links = line.split(":", 1)[1].strip() == "links"
+        elif line == "end":
+            in_links = False
+        elif in_links and line.endswith(":"):
+            mine = line[:-1].strip().split(".")[0].lower() == me
+        elif in_links and mine and "=" in line:
+            edge = line.split("=", 1)[0].split("(", 1)[0].strip().lower()   # "right(0,50) = HP" -> right
+            if edge in names:
+                edges.add(names[edge])
+    return edges
 
 
 def deskflow_connected():
@@ -181,8 +214,8 @@ class Bridge:
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def args(self, cfg):
-        a = ["--side", cfg["side"]]
+    def args(self, cfg, side):
+        a = ["--side", side]
         if not cfg["keyboard"]:
             a.append("--no-keyboard")
         if not cfg["clipboard"]:
@@ -198,7 +231,7 @@ class Bridge:
             a += ["--pointer-color", cfg["pointer_color"]]
         return a
 
-    def start(self, cfg):
+    def start(self, cfg, side):
         if self.running():
             return
         env = dict(os.environ)
@@ -207,7 +240,7 @@ class Bridge:
         with self.lock:
             self.status, self.detail, self.lines, self.on_phone = "connecting", "", [], False
         try:
-            self.proc = subprocess.Popen([sys.executable, BRIDGE] + self.args(cfg), cwd=HERE, env=env,
+            self.proc = subprocess.Popen([sys.executable, BRIDGE] + self.args(cfg, side), cwd=HERE, env=env,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         except OSError as e:
             with self.lock:
@@ -270,7 +303,8 @@ class App(rumps.App):
         self.next_try = 0.0
         self.notified_fail = False
         self.side_checked_at = 0.0
-        self.side_wanted = None
+        self.side_now = self.safe_side()   # edge the bridge runs on: the chosen one unless Deskflow uses it
+        self.side_wanted = self.side_now
         self.side_wanted_since = 0.0
 
         self.status_item = rumps.MenuItem(t("stopped"))
@@ -319,7 +353,6 @@ class App(rumps.App):
 
         self.login_item = rumps.MenuItem(t("login"), callback=self.on_login)
         self.auto_item = rumps.MenuItem(t("autoconnect"), callback=self.on_autostart)
-        self.follow_item = rumps.MenuItem(t("follow"), callback=self.on_follow)
 
         self.lang_items = {}
         lang_menu = rumps.MenuItem(t("lang_menu"))
@@ -329,7 +362,7 @@ class App(rumps.App):
             self.lang_items[val] = it
             lang_menu.add(it)
 
-        self.menu = [self.status_item, None, self.toggle_item, None, self.follow_item, side_menu, span_menu] + self.opts_menu + \
+        self.menu = [self.status_item, None, self.toggle_item, None, side_menu, span_menu] + self.opts_menu + \
             [scroll_menu, color_menu, None, self.auto_item, self.login_item, lang_menu, None,
              rumps.MenuItem(t("logs"), callback=self.on_logs),
              rumps.MenuItem(t("messages"), callback=self.on_messages),
@@ -352,7 +385,6 @@ class App(rumps.App):
             it.state = 1 if abs(self.cfg.get("scroll", 0.35) - val) < 0.001 else 0
         self.login_item.state = 1 if os.path.exists(AGENT) else 0
         self.auto_item.state = 1 if self.cfg.get("autostart_bridge", True) else 0
-        self.follow_item.state = 1 if self.cfg.get("follow_deskflow", True) else 0
         for val, it in self.lang_items.items():
             it.state = 1 if self.cfg.get("language", "auto") == val else 0
 
@@ -361,31 +393,44 @@ class App(rumps.App):
         self.refresh_checks()
         if self.bridge.running():
             self.bridge.stop()
-            self.bridge.start(self.cfg)
+            self.bridge.start(self.cfg, self.side_now)
             if not quiet:
                 rumps.notification("EdgeLink", t("applied_title"), t("applied_body"))
 
+    def safe_side(self):
+        """The chosen edge, or a free one while a connected Deskflow client owns the chosen edge."""
+        side = self.cfg["side"]
+        if not deskflow_connected():
+            return side
+        used = deskflow_edges()
+        if side not in used:
+            return side
+        for other in (OPPOSITE[side], "left", "right", "bottom", "top"):
+            if other not in used:
+                return other
+        return side
+
     def follow_deskflow(self):
-        """Move the phone edge to the left while a Deskflow client is connected, right otherwise."""
+        """Keep the phone off Deskflow's edge: move away at once, move back only after a steady drop."""
         now = time.time()
-        if not self.cfg.get("follow_deskflow", True) or now - self.side_checked_at < SIDE_CHECK_SECONDS:
+        if now - self.side_checked_at < SIDE_CHECK_SECONDS:
             return
         self.side_checked_at = now
-        connected = deskflow_connected()
-        if connected is None:
-            return
-        wanted = "left" if connected else "right"
+        wanted = self.safe_side()
         if wanted != self.side_wanted:
             self.side_wanted, self.side_wanted_since = wanted, now
+        if wanted == self.side_now:
             return
-        if wanted == self.cfg["side"] or now - self.side_wanted_since < SIDE_SETTLE_SECONDS:
+        moving_back = wanted == self.cfg["side"]
+        if moving_back and now - self.side_wanted_since < SIDE_SETTLE_SECONDS:
             return
         with self.bridge.lock:
             on_phone = self.bridge.on_phone
         if on_phone:
             return
-        self.cfg["side"] = wanted
+        self.side_now = wanted
         self.apply_change(quiet=True)
+        rumps.notification("EdgeLink", t("side_now") % t("side_" + wanted), "" if moving_back else t("side_moved"))
 
     # ---- timer: keep status and auto-reconnect
     def tick(self, _):
@@ -395,7 +440,8 @@ class App(rumps.App):
         with b.lock:
             status, detail, on_phone = b.status, b.detail, b.on_phone
         self.title = "🖱●" if (running and on_phone) else ("🖱" if running else "🖱✕")
-        text = t(status) if not detail or running else "%s (%s)" % (t(status), detail[:60])
+        label = t(status) % t("side_" + self.side_now) if status == "ready" else t(status)
+        text = label if not detail or running else "%s (%s)" % (label, detail[:60])
         self.status_item.title = text
         self.toggle_item.title = t("stop") if running else t("start")
         if not running:
@@ -417,7 +463,7 @@ class App(rumps.App):
                 self.notified_fail = True
                 rumps.notification("EdgeLink", t("reach_title"), t("reach_body"))
             self.next_try = time.time() + (6 if self.fail_count <= 3 else 20)
-            b.start(self.cfg)
+            b.start(self.cfg, self.side_now)
         if running and status == "ready":
             self.fail_count, self.notified_fail = 0, False
 
@@ -429,18 +475,14 @@ class App(rumps.App):
         else:
             self.user_stopped = False
             self.fail_count, self.notified_fail, self.next_try = 0, False, 0.0
-            self.bridge.start(self.cfg)
+            self.bridge.start(self.cfg, self.side_now)
 
     def on_side(self, item):
         self.cfg["side"] = item._value
-        self.cfg["follow_deskflow"] = False   # a manual choice wins until "follows Deskflow" is ticked again
+        self.side_now = self.side_wanted = self.safe_side()   # a choice of Deskflow's edge never wins over it
         self.apply_change()
-
-    def on_follow(self, _):
-        self.cfg["follow_deskflow"] = not self.cfg.get("follow_deskflow", True)
-        self.side_wanted = None
-        save_cfg(self.cfg)
-        self.refresh_checks()
+        if self.side_now != self.cfg["side"]:
+            rumps.notification("EdgeLink", t("side_now") % t("side_" + self.side_now), t("side_moved"))
 
     def on_option(self, item):
         self.cfg[item._key] = not self.cfg[item._key]
